@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>НЕ ТРОГАЙ — 0.1</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#07090d;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif}
+body{min-height:100dvh;display:flex;justify-content:center;overflow:hidden}
+#app{width:min(100vw,620px);height:100dvh;padding:16px;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+h1{font-size:32px;line-height:.9;margin:0;font-weight:950;letter-spacing:-1.5px}
+#level{font-size:13px;color:#929baa;margin-top:7px}
+#score{font-size:25px;font-weight:950;text-align:right}
+#best{font-size:11px;color:#737d8e;text-align:right}
+#timer{height:8px;background:#202633;border-radius:99px;overflow:hidden;margin:14px 0}
+#timebar{height:100%;width:100%;background:#fff;transform-origin:left}
+#task{background:#151a24;border:1px solid #2a3342;border-radius:20px;padding:18px 17px;margin-bottom:12px;text-align:center}
+#task small{display:block;color:#8e99aa;font-size:11px;margin-bottom:7px;text-transform:uppercase;letter-spacing:1px}
+#instruction{font-size:20px;font-weight:900;line-height:1.18}
+#board{position:relative;flex:1;min-height:390px;background:#10141c;border:1px solid #252d3b;border-radius:25px;overflow:hidden;touch-action:manipulation}
+.item{position:absolute;border:0;box-shadow:0 8px 20px #0008;transition:transform .08s;display:flex;align-items:center;justify-content:center;font-weight:950;color:#111;user-select:none}
+.item:active{transform:scale(.9)}
+.circle{border-radius:50%}.square{border-radius:13px}.triangle{width:0!important;height:0!important;background:transparent!important;border-left:29px solid transparent!important;border-right:29px solid transparent!important;border-bottom:52px solid currentColor!important;box-shadow:none}
+.red{background:#ef5a61;color:#160609}.blue{background:#63a9ff;color:#07101a}.yellow{background:#ffd35b;color:#201900}.green{background:#59d98b;color:#06140a}.purple{background:#bd78ef;color:#13081b}
+#feedback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:950;opacity:0;pointer-events:none;z-index:5;text-shadow:0 6px 18px #000}
+#feedback.show{animation:pop .55s ease-out}@keyframes pop{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1)}}
+#panel{position:absolute;inset:0;background:#07090eef;display:none;align-items:center;justify-content:center;z-index:10;padding:20px}
+#panel.show{display:flex}.card{width:min(92%,400px);background:#171c27;border:1px solid #30394a;border-radius:25px;padding:28px 21px;text-align:center}
+.card h2{font-size:35px;margin:0 0 8px}.card p{color:#929baa;line-height:1.45;margin:0 0 20px}
+button{width:100%;padding:15px;border:0;border-radius:16px;background:#fff;color:#090b10;font-size:17px;font-weight:950}
+#hint{text-align:center;color:#7f8a9c;font-size:12px;padding:9px 0 1px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div><h1>НЕ ТРОГАЙ</h1><div id="level">Уровень 1</div></div>
+    <div><div id="score">0</div><div id="best">Рекорд: 0</div></div>
+  </div>
+  <div id="timer"><div id="timebar"></div></div>
+  <div id="task"><small>ЗАДАНИЕ</small><div id="instruction"></div></div>
+  <div id="board"><div id="feedback"></div><div id="panel"><div class="card"><h2 id="endTitle"></h2><p id="endText"></p><button id="restart">Ещё раз</button></div></div></div>
+  <div id="hint">Читай задание внимательно. Иногда очевидный ответ — ловушка.</div>
+</div>
+<script>
+const board=document.querySelector('#board'), instruction=document.querySelector('#instruction'), levelEl=document.querySelector('#level'), scoreEl=document.querySelector('#score'), bestEl=document.querySelector('#best'), timebar=document.querySelector('#timebar'), feedback=document.querySelector('#feedback'), panel=document.querySelector('#panel'), endTitle=document.querySelector('#endTitle'), endText=document.querySelector('#endText'), restart=document.querySelector('#restart');
+
+let level=1,score=0,best=Number(localStorage.getItem('nt_best')||0),alive=true,deadline=0,limit=5200,current=null,items=[];
+bestEl.textContent='Рекорд: '+best;
+
+const colors=['red','blue','yellow','green','purple'];
+const shapes=['circle','square'];
+function rand(a,b){return Math.random()*(b-a)+a}
+function clear(){items.forEach(x=>x.remove());items=[]}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function makeItem(color,shape,good=false){
+  const d=document.createElement('div'); d.className='item '+color+' '+shape;
+  const r=board.getBoundingClientRect(),s=56;
+  d.style.width=s+'px';d.style.height=s+'px';
+  d.style.left=rand(10,Math.max(11,r.width-s-10))+'px';d.style.top=rand(10,Math.max(11,r.height-s-10))+'px';
+  d.dataset.good=good?'1':'0';
+  d.addEventListener('pointerdown',clickItem,{once:true});
+  board.appendChild(d);items.push(d);
+}
+function makeLevel(){
+  clear();
+  const mode=((level-1)%8)+1;
+  let n=Math.min(18,4+Math.floor(level*.8));
+  let goodType='red',goodShape='circle';
+  let text='';
+  if(mode===1){text='Нажми на КРАСНЫЙ круг';goodType='red';goodShape='circle'}
+  if(mode===2){text='Убери всё СИНЕЕ';goodType='blue'}
+  if(mode===3){text='Нажми на всё, КРОМЕ жёлтого';goodType='yellow';}
+  if(mode===4){text='Нажми на КРУГИ. Квадраты не трогай';goodShape='circle'}
+  if(mode===5){text='Найди единственный ЗЕЛЁНЫЙ';goodType='green';n=Math.max(6,n)}
+  if(mode===6){text='НЕ ТРОГАЙ КРАСНЫЙ квадрат';goodType='blue';goodShape='circle'}
+  if(mode===7){text='Нажми на всё, что НЕ фиолетовое';goodType='purple'}
+  if(mode===8){text='Правило наоборот: НЕ нажимай на синие круги';goodType='blue';goodShape='circle'}
+  instruction.textContent=text; levelEl.textContent='Уровень '+level;
+  if(mode===5){for(let i=0;i<n;i++)makeItem(i===0?'green':pick(['red','blue','yellow','purple']),pick(shapes),i===0);return}
+  if(mode===6){
+    for(let i=0;i<n;i++){let redSquare=i===0;makeItem(redSquare?'red':pick(colors),redSquare?'square':pick(shapes),!redSquare&&i===1)}
+    current={special:'avoidRedSquare'};return
+  }
+  for(let i=0;i<n;i++){
+    let c=pick(colors),s=pick(shapes),good=false;
+    if(mode===1)good=c==='red'&&s==='circle';
+    if(mode===2)good=c==='blue';
+    if(mode===3)good=c!=='yellow';
+    if(mode===4)good=s==='circle';
+    if(mode===7)good=c!=='purple';
+    if(mode===8)good=!(c==='blue'&&s==='circle');
+    makeItem(c,s,good);
+  }
+  current={mode};
+}
+function clickItem(e){
+  if(!alive)return;
+  const d=e.currentTarget,mode=current.mode;
+  if(current.special==='avoidRedSquare'){
+    if(d.classList.contains('red')&&d.classList.contains('square')) fail('Ты нажал на то, что нельзя было трогать 😈'); else success(15);
+    return;
+  }
+  const good=d.dataset.good==='1';
+  if(good){success(10+Math.floor(level*1.5));d.remove();items=items.filter(x=>x!==d);if(!items.some(x=>x.dataset.good==='1')){level++;setTimeout(makeLevel,180)}}
+  else fail('ЛОВУШКА!');
+}
+function success(points){score+=points;scoreEl.textContent=score;if(score>best){best=score;bestEl.textContent='Рекорд: '+best;localStorage.setItem('nt_best',best)}feedback.textContent='✓ +'+points;feedback.classList.remove('show');void feedback.offsetWidth;feedback.classList.add('show')}
+function fail(msg){alive=false;endTitle.textContent='ПОПАЛСЯ!';endText.textContent=msg+' Счёт: '+score+'. Ты дошёл до уровня '+level+'.';panel.classList.add('show')}
+function start(){alive=true;score=0;level=1;scoreEl.textContent='0';panel.classList.remove('show');makeLevel();deadline=performance.now()+limit}
+let last=performance.now();
+function loop(t){if(alive){let left=Math.max(0,deadline-t);timebar.style.width=(left/limit*100)+'%';if(left<=0)fail('Время вышло.')}requestAnimationFrame(loop)}
+restart.onclick=start;start();requestAnimationFrame(loop);
+</script>
+</body></html>
